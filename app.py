@@ -21,7 +21,7 @@ class BasicAgent:
         print("Agent has been asked a question")
         fixed_answer = await self.agent.run(question)
         print(f"Agent returning fixed answer: {fixed_answer}")
-        return fixed_answer
+        return str(fixed_answer)
 
 async def run_and_submit_all( profile: gr.OAuthProfile | None):
     """

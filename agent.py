@@ -2,7 +2,7 @@ import os
 
 from dotenv import load_dotenv
 from llama_index.core.workflow import Context
-from llama_index.core.agent.workflow import AgentWorkflow
+from llama_index.core.agent.workflow import AgentWorkflow, ReActAgent
 from llama_index.llms.google_genai import GoogleGenAI
 from llama_index.tools.tavily_research import TavilyToolSpec
 # from llama_index.tools.brave_search import BraveSearchToolSpec
@@ -18,22 +18,20 @@ tools = duckducksearch_tool + tavily_tool
 llm = GoogleGenAI(model="gemini-2.0-flash")
 
 prompt = """
-    You are a helpful AI agent who can answer any question you have been provided by the user.
+    You are a general AI assistant. I will ask you a question. Report your thoughts, and finish your answer with the following template: FINAL ANSWER: [YOUR FINAL ANSWER].
+    YOUR FINAL ANSWER should be a number OR as few words as possible OR a comma separated list of numbers and/or strings.
+    If you are asked for a number, don't use comma to write your number neither use units such as $ or percent sign unless specified otherwise.
+    If you are asked for a string, don't use articles, neither abbreviations (e.g. for cities), and write the digits in plain text unless specified otherwise.
+    If you are asked for a comma separated list, apply the above rules depending of whether the element to be put in the list is a number or a string.
 """
 
 
-# Create Alfred, our gala agent, with the guest info tool
-agent = AgentWorkflow.from_tools_or_functions(
-    tools_or_functions=tools,
-    llm=llm,
-    system_prompt=prompt,
-)
-
 def build_agent():
     # Create Alfred, our gala agent, with the guest info tool
-    agent = AgentWorkflow.from_tools_or_functions(
-        tools_or_functions=tools,
-        llm=llm,
-        system_prompt=prompt,
-    )
+    # agent = AgentWorkflow.from_tools_or_functions(
+    #     tools_or_functions=tools,
+    #     llm=llm,
+    #     system_prompt=prompt,
+    # )
+    agent = ReActAgent(tools=tools, llm=llm, prompt=prompt)
     return agent
