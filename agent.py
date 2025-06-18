@@ -3,10 +3,10 @@ import os
 from dotenv import load_dotenv
 from llama_index.core.workflow import Context
 from llama_index.core.agent.workflow import AgentWorkflow, ReActAgent
-from llama_index.llms.google_genai import GoogleGenAI
 from llama_index.tools.tavily_research import TavilyToolSpec
 # from llama_index.tools.brave_search import BraveSearchToolSpec
 from llama_index.tools.duckduckgo import DuckDuckGoSearchToolSpec
+from llama_index.llms.openrouter import OpenRouter
 
 load_dotenv()
 
@@ -15,7 +15,12 @@ duckducksearch_tool = DuckDuckGoSearchToolSpec().to_tool_list()
 # brave_search_tool = 
 tools = duckducksearch_tool + tavily_tool
 
-llm = GoogleGenAI(model="gemini-2.0-flash")
+llm = OpenRouter(
+    api_key=os.getenv('OPENROUTER_KEY'),
+    max_tokens=580,
+    context_window=4096,
+    model="google/gemini-2.0-flash-001",
+)
 
 prompt = """
     You are a general AI assistant. I will ask you a question. Report your thoughts, and finish your answer with the following template: FINAL ANSWER: [YOUR FINAL ANSWER].
@@ -27,11 +32,10 @@ prompt = """
 
 
 def build_agent():
-    # Create Alfred, our gala agent, with the guest info tool
-    # agent = AgentWorkflow.from_tools_or_functions(
-    #     tools_or_functions=tools,
-    #     llm=llm,
-    #     system_prompt=prompt,
-    # )
-    agent = ReActAgent(tools=tools, llm=llm, prompt=prompt)
+    agent = AgentWorkflow.from_tools_or_functions(
+        tools_or_functions=tools,
+        llm=llm,
+        system_prompt=prompt,
+    )
+    # agent = ReActAgent(tools=tools, llm=llm, prompt=prompt)
     return agent
