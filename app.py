@@ -4,7 +4,14 @@ import requests
 import inspect
 import pandas as pd
 
+from dotenv import load_dotenv
+from helpers import download_task_file, setup_langfuse
 from agent import build_agent
+
+from llama_index.core.workflow.handler import WorkflowHandler
+from llama_index.core.agent.workflow import AgentStream, AgentInput, AgentOutput, ToolCallResult, ToolCall
+
+load_dotenv()
 
 # (Keep Constants as is)
 # --- Constants ---
@@ -15,13 +22,48 @@ DEFAULT_API_URL = "https://agents-course-unit4-scoring.hf.space"
 class BasicAgent:
     def __init__(self):
         print("BasicAgent initialized.")
-        self.agent = build_agent()
-    async def __call__(self, question: str) -> str:
+        self.agent, self.context = build_agent()
+        self.langfuse = setup_langfuse()
+    async def __call__(self, task_id: str, question: str) -> str:
         print(f"Agent received question (first 50 chars): {question[:50]}...")
-        print("Agent has been asked a question")
-        fixed_answer = await self.agent.run(question)
+
+        if self.langfuse:
+            with self.langfuse.start_as_current_span(name="app"):
+                handler = self.agent.run(question, ctx=self.context)
+                # await print_agent_events(handler)
+                fixed_answer = await handler
+                self.langfuse.update_current_trace(input=question, output=str(fixed_answer), session_id=task_id)
+                self.langfuse.flush()
+        else:
+            handler = self.agent.run(question, ctx=self.context)
+            fixed_answer = await handler
+
+        self.context.clear()
         print(f"Agent returning fixed answer: {fixed_answer}")
         return str(fixed_answer)
+    
+async def print_agent_events(handler: WorkflowHandler) -> None:
+    async for event in handler.stream_events():
+            if isinstance(event, AgentStream):
+                print(event.delta, end="", flush=True)
+                print(event.response)  # the current full response
+                print(event.raw)  # the raw llm api response
+                print(event.current_agent_name)  # the current agent name
+            elif isinstance(event, AgentInput):
+                print(event.input)  # the current input messages
+                print(event.current_agent_name)  # the current agent name
+            elif isinstance(event, AgentOutput):
+                print(event.response)  # the current full response
+                print(event.tool_calls)  # the selected tool calls, if any
+                print(event.raw)  # the raw llm api response
+            elif isinstance(event, ToolCallResult):
+                print(event.tool_name)  # the tool name
+                print(event.tool_kwargs)  # the tool kwargs
+                print(event.tool_output)  # the tool output
+            elif isinstance(event, ToolCall):
+                print(event.tool_name)  # the tool name
+                print(event.tool_kwargs)  # the tool kwargs
+
 
 async def run_and_submit_all( profile: gr.OAuthProfile | None):
     """
@@ -77,14 +119,20 @@ async def run_and_submit_all( profile: gr.OAuthProfile | None):
     results_log = []
     answers_payload = []
     print(f"Running agent on {len(questions_data)} questions...")
+    skip_task = ["cca530fc-4052-43b2-b130-b30968d8aa44", "3f57289b-8c60-48be-bd80-01f8099ca449", "cf106601-ab4f-4af9-b045-5295fe67b37d"]
     for item in questions_data:
         task_id = item.get("task_id")
         question_text = item.get("question")
-        if not task_id or question_text is None:
+        file_name = item.get("file_name")
+        if not task_id or question_text is None or task_id in skip_task:
             print(f"Skipping item with missing task_id or question: {item}")
             continue
         try:
-            submitted_answer = await agent(question_text)
+            if not file_name:
+                submitted_answer = await agent(task_id, question_text)
+            else:
+                file_path = download_task_file(task_id)
+                submitted_answer = await agent(task_id, f"Question: {question_text}, file_path: {file_path}")
             answers_payload.append({"task_id": task_id, "submitted_answer": submitted_answer})
             results_log.append({"Task ID": task_id, "Question": question_text, "Submitted Answer": submitted_answer})
         except Exception as e:

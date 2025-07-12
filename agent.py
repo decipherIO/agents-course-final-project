@@ -1,41 +1,116 @@
 import os
-
+import yaml
 from dotenv import load_dotenv
+from llama_index.core import PromptTemplate
 from llama_index.core.workflow import Context
-from llama_index.core.agent.workflow import AgentWorkflow, ReActAgent
-from llama_index.tools.tavily_research import TavilyToolSpec
-# from llama_index.tools.brave_search import BraveSearchToolSpec
-from llama_index.tools.duckduckgo import DuckDuckGoSearchToolSpec
+from llama_index.core.agent.workflow import AgentWorkflow, ReActAgent, CodeActAgent
+from llama_index.tools.brave_search import BraveSearchToolSpec
+from llama_index.tools.wikipedia import WikipediaToolSpec
 from llama_index.llms.openrouter import OpenRouter
+
+from helpers import setup_langfuse
+
+from tools import (
+    AudioTranscriptionToolSpec,
+    MathCalculatorToolSpec,
+    WikipediaToolSpec,
+    YouTubeVideoAnalysisToolSpec,
+    get_code_executor,
+)
 
 load_dotenv()
 
-tavily_tool = TavilyToolSpec(api_key=os.getenv('TAVILY_KEY')).to_tool_list()
-duckducksearch_tool = DuckDuckGoSearchToolSpec().to_tool_list()
-# brave_search_tool = 
-tools = duckducksearch_tool + tavily_tool
 
-llm = OpenRouter(
-    api_key=os.getenv('OPENROUTER_KEY'),
-    max_tokens=580,
-    context_window=4096,
-    model="google/gemini-2.0-flash-001",
-)
+audiotranscription_tool = AudioTranscriptionToolSpec().to_tool_list()
+mathematical_tool = MathCalculatorToolSpec().to_tool_list()
+wikipedia_tool = WikipediaToolSpec().to_tool_list()
+youtube_analysis_tool = YouTubeVideoAnalysisToolSpec().to_tool_list()
 
-prompt = """
-    You are a general AI assistant. I will ask you a question. Report your thoughts, and finish your answer with the following template: FINAL ANSWER: [YOUR FINAL ANSWER].
-    YOUR FINAL ANSWER should be a number OR as few words as possible OR a comma separated list of numbers and/or strings.
-    If you are asked for a number, don't use comma to write your number neither use units such as $ or percent sign unless specified otherwise.
-    If you are asked for a string, don't use articles, neither abbreviations (e.g. for cities), and write the digits in plain text unless specified otherwise.
-    If you are asked for a comma separated list, apply the above rules depending of whether the element to be put in the list is a number or a string.
-"""
+bravesearch_tool = BraveSearchToolSpec(api_key=os.getenv('BRAVE_KEY')).to_tool_list()
+research_tools = wikipedia_tool + bravesearch_tool + audiotranscription_tool + mathematical_tool + youtube_analysis_tool
+programming_tools = mathematical_tool
+general_tools = audiotranscription_tool
+
+_yaml_path = os.path.join(os.path.dirname(__file__), "prompts.yaml")
+with open(_yaml_path, "r", encoding="utf-8") as f:
+    _prompts = yaml.safe_load(f)
 
 
-def build_agent():
-    agent = AgentWorkflow.from_tools_or_functions(
-        tools_or_functions=tools,
-        llm=llm,
-        system_prompt=prompt,
+def build_code_agent() -> CodeActAgent:
+
+    _code_prompts = _prompts['code_agent']
+    _code_prompt = f"{_code_prompts['agent']}{_code_prompts['reasoning']}{_code_prompts['answer_guidelines']}{_prompts['answer_format']}{_code_prompts['final_reminder']}"
+
+    code_llm = OpenRouter(
+        api_key=os.getenv('OPENROUTER_KEY'),
+        max_tokens=3500,
+        context_window=5300,
+        model="anthropic/claude-sonnet-4",
     )
-    # agent = ReActAgent(tools=tools, llm=llm, prompt=prompt)
+
+    code_executor = get_code_executor()
+    agent = CodeActAgent(
+        code_execute_fn=code_executor.execute,
+        name="programmer",
+        description="Writes and Executes Code. Also good for data analysis of spreadsheets and performing basic mathematical calculations",
+        system_prompt=str(_code_prompt),
+        llm=code_llm,
+        tools=programming_tools,
+        can_handoff_to=["general"]
+    )
+
     return agent
+
+
+def build_research_agent() -> ReActAgent:
+
+    research_llm = OpenRouter(
+        api_key=os.getenv('OPENROUTER_KEY'),
+        max_tokens=1080,
+        context_window=25096,
+        model="google/gemini-2.0-flash-001",
+    )
+
+    agent = ReActAgent(
+        name="researcher",
+        description="Performs research on various topics",
+        llm=research_llm,
+        tools=research_tools,
+        can_handoff_to=["general"]
+    )
+    research_agent_prompt = f"{_prompts['research_agent']}{_prompts['agent_reasoning']}{_prompts['answer_format']}{_prompts['current_conversation']}"
+    research_agent_prompt_temp = PromptTemplate(template=str(research_agent_prompt))
+    agent.update_prompts({"react_header": research_agent_prompt_temp})
+
+    return agent
+
+
+def build_agent() -> tuple[AgentWorkflow, Context]:
+
+    code_act_agent = build_code_agent()
+    research_agent = build_research_agent()
+
+    general_llm = OpenRouter(
+        api_key=os.getenv('OPENROUTER_KEY'),
+        max_tokens=580,
+        context_window=2596,
+        model="google/gemini-2.0-flash-001",
+    )
+
+    general_agent = ReActAgent(
+        name="general",
+        description="Performs general tasks",
+        tools=general_tools,
+        llm=general_llm,
+        can_handoff_to=["researcher", "programmer"]
+    )
+
+    general_agent_prompt = f"{_prompts['general_agent']}{_prompts['agent_reasoning']}{_prompts['answer_format']}{_prompts['current_conversation']}"
+    general_agent_prompt_temp = PromptTemplate(template=str(general_agent_prompt))
+    general_agent.update_prompts({"react_header": general_agent_prompt_temp})
+
+    agent = AgentWorkflow(agents=[general_agent, research_agent, code_act_agent], root_agent="general")
+
+    ctx = Context(agent)
+
+    return agent, ctx
