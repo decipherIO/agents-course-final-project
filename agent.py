@@ -27,7 +27,7 @@ wikipedia_tool = WikipediaToolSpec().to_tool_list()
 youtube_analysis_tool = YouTubeVideoAnalysisToolSpec().to_tool_list()
 
 bravesearch_tool = BraveSearchToolSpec(api_key=os.getenv('BRAVE_KEY')).to_tool_list()
-research_tools = wikipedia_tool + bravesearch_tool + audiotranscription_tool + mathematical_tool + youtube_analysis_tool
+research_tools = wikipedia_tool + bravesearch_tool + audiotranscription_tool + youtube_analysis_tool
 programming_tools = mathematical_tool
 general_tools = audiotranscription_tool
 
@@ -66,8 +66,8 @@ def build_research_agent() -> ReActAgent:
 
     research_llm = OpenRouter(
         api_key=os.getenv('OPENROUTER_KEY'),
-        max_tokens=1080,
-        context_window=25096,
+        max_tokens=380,
+        context_window=8096,
         model="google/gemini-2.0-flash-001",
     )
 
@@ -92,9 +92,10 @@ def build_agent() -> tuple[AgentWorkflow, Context]:
 
     general_llm = OpenRouter(
         api_key=os.getenv('OPENROUTER_KEY'),
-        max_tokens=580,
+        max_tokens=380,
         context_window=2596,
-        model="google/gemini-2.0-flash-001",
+        model="google/gemini-2.5-flash",
+        # model="google/gemini-2.0-flash-001",
     )
 
     general_agent = ReActAgent(

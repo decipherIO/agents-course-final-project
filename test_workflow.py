@@ -6,7 +6,7 @@ from deepeval.metrics import GEval
 
 from llama_index.core.agent.workflow import AgentStream, AgentInput, AgentOutput, ToolCall, ToolCallResult
 
-from helpers import download_task_file, setup_langfuse
+from helpers import download_task_file, setup_langfuse, print_agent_events
 from agent import build_agent
 
 with open("manifest.json", "r", encoding="utf-8") as f:
@@ -81,30 +81,36 @@ langfuse = setup_langfuse()
 
 agent, ctx = build_agent()
 
-prompt_dict = agent.get_prompts()
+# prompt_dict = agent.get_prompts()
 
-for k, v in prompt_dict.items():
-    print(f"Prompt: {k}\n\nValue: {v.template}")
+# for k, v in prompt_dict.items():
+#     print(f"Prompt: {k}\n\nValue: {v.template}")
 
 async def test_workflow():
-    # question_nums = [5, 11, 18]
-    question_nums = [0]
+    skip_questions = [ 3, 12, 14 ]
+    test_questions = [ 0 ]
+    question_len = len(manifest)
     test_cases = []
-    for question_num in question_nums:
+    for n in range(question_len):
 
-        question_details = manifest[question_num]
+        if n not in test_questions:
+            continue
 
-        query = question_details["question"]
+        print(f"Running question: {n + 1}")
+        
+        question_data = manifest[n]
+        query = question_data["question"]
 
-        if question_details["file_name"]:
-            file_path = download_task_file(question_details["task_id"])
+        if question_data["file_name"]:
+            file_path = download_task_file(question_data["task_id"])
             query = f"Question: {query}, file_path: {file_path}"
 
-        task_id = question_details["task_id"]
+        task_id = question_data["task_id"]
 
         if langfuse:
             with langfuse.start_as_current_span(name="deepeval-test"):
                 handler = agent.run(query, ctx=ctx)
+                # await print_agent_events(handler)
                 response = await handler
                 langfuse.update_current_trace(input=query, output=str(response), session_id=task_id)
                 langfuse.flush()
@@ -112,11 +118,13 @@ async def test_workflow():
             handler = agent.run(query, ctx=ctx)
             response = await handler
 
+        ctx.clear()
+
         test_cases.append(
             LLMTestCase(
-                input=question_details["question"],
+                input=question_data["question"],
                 actual_output=str(response),
-                expected_output=question_details["answer"]
+                expected_output=question_data["answer"]
             )
         )
 

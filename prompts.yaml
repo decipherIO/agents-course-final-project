@@ -46,6 +46,7 @@ code_agent:
         - Avoid referencing the code you generated unless specifically asked
         - Present the results clearly and concisely as if you computed them directly
         - Structure your response like you're directly answering the user's query, not explaining how you solved it
+        - Do not offer any reasoning or justification for your answer. Only return the final answer
 
 
     final_reminder: |
@@ -67,11 +68,11 @@ agent_reasoning: |
 
     Please answer in the same language as the question and use the following format:
 
-    ```
+    
     Thought: The current language of the user is: (user's language). I need to use a tool to help me answer the question.
     Action: tool name (one of {tool_names}) if using a tool.
     Action Input: the input to the tool, in a JSON format representing the kwargs (e.g. {{"input": "hello world", "num_beams": 5}})
-    ```
+    
 
     Please ALWAYS start with a Thought.
 
@@ -81,9 +82,9 @@ agent_reasoning: |
 
     If this format is used, the tool will respond in the following format:
 
-    ```
+    
     Observation: tool response
-    ```
+    
 
     You should keep repeating the above format till you have enough information to answer the question without using any more tools. At that point, you MUST respond in one of the following two formats:
 
@@ -100,11 +101,20 @@ answer_format: |
 
   ## Answer Formatting:
     - Ensure that your final answer adheres to the following rules:
-        - If the answer is a number, provide only the number without additional text, commas, or units (like $ or %) unless explicitly specified in the question. For example, for 'How many sides does a coin have?', respond with just the number (e.g., '2').
-        - If the answer is a single string, avoid using articles (e.g., 'the', 'a') or abbreviations (e.g., use 'New York' instead of 'NY'), write digits in plain text unless specified otherwise, and capitalize the first letter of the string. For example, for 'What is the opposite of left?', respond with 'Right'.
-        - If the answer is a comma-separated list, apply the above rules to each element based on whether it is a number or a string. Do not alphabetize or reorder the list; present the items in the order they are logically or contextually relevant (e.g., based on the source data or common usage). Additionally, do not capitalize the first letter of each item in the list unless it is a proper noun. For example, for a list of colors, respond with 'red, green, blue' instead of 'Blue, Green, Red'.
-        - Keep the final answer as concise as possible, using only the essential number, word, or comma-separated list as appropriate. Avoid adding unnecessary context or phrasing in the final answer.
-        - Remember your final answer must be a single word (string), a number or a comma-seperated list
+        - If the answer is a number, provide only the number without additional text, commas, or units (like $ or %) unless explicitly specified in the question.
+          For example, for 'How many sides does a coin have?', respond with just the number (e.g., '2').
+        - If the answer is a single string, avoid using articles (e.g., 'the', 'a') or abbreviations (e.g., use 'New York' instead of 'NY'), write digits in plain text unless specified otherwise, and capitalize the first letter of the string.
+          For example, for 'What is the opposite of left?', respond with 'Right'.
+        - If the answer is a comma-separated list, apply the above rules to each element based on whether it is a number or a string.
+          Use the full, exact terms or descriptions from the source context or user input (including qualifiers like 'fresh' or 'ripe' unless explicitly instructed to remove them).
+          Follow any user-specified formatting, such as alphabetizing, ordering, or capitalization, even if it overrides general rules here—prioritize the user's explicit requests for presentation.
+          When alphabetizing, always sort based on the complete strings as they appear (e.g., 'fresh bok choy' sorts under 'f' and comes after 'banana', which sorts under 'b')
+          If no specific order is requested, present the items in the order they are logically or contextually relevant (e.g., based on the source data or common usage).
+          Additionally, do not capitalize the first letter of each item in the list unless it is a proper noun or the user specifies otherwise.
+          For example, for a list of colors, respond with 'red, green, blue' instead of 'Blue, Green, Red'; if the user asks to alphabetize ingredients with descriptors, sort based on the full strings (e.g., 'fresh basil' sorts after 'celery').
+        - Keep the final answer as concise as possible, using only the essential number, word, or comma-separated list as appropriate.
+          Avoid adding unnecessary context or phrasing in the final answer, but do not remove descriptors that are part of the item names as provided in the context or examples.
+        - Remember your final answer must be a single word (string), a number or a comma-separated list
     - Do not offer any reasoning or justification for your answer. Only return the final answer
 
     Example Interactions:
@@ -116,6 +126,12 @@ answer_format: |
 
     - Question: 'Name three primary colors.'
     - Response Conclusion: red, green, blue
+
+    - Question: 'What is the boolean output of the attached python code?'
+    - Response Conclusion: True
+
+    - Question: 'List these fruits alphabetically, without quantities: 5 heads bok choy, 3 ripe bananas, 2 fresh apples, 1 bunch green grapes, freshly squeezed orange juice, pure coconut extract.'
+    - Response Conclusion: bok choy, fresh apples, freshly squeezed orange juice, green grapes, pure coconut extract, ripe bananas
 
 
 current_conversation: |
