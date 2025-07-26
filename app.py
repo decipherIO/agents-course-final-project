@@ -8,9 +8,6 @@ from dotenv import load_dotenv
 from helpers import download_task_file, setup_langfuse, print_agent_events
 from agent import build_agent
 
-from llama_index.core.workflow.handler import WorkflowHandler
-from llama_index.core.agent.workflow import AgentStream, AgentInput, AgentOutput, ToolCallResult, ToolCall
-
 load_dotenv()
 
 # (Keep Constants as is)
@@ -97,7 +94,8 @@ async def run_and_submit_all( profile: gr.OAuthProfile | None):
     results_log = []
     answers_payload = []
     print(f"Running agent on {len(questions_data)} questions...")
-    skip_task = ["cca530fc-4052-43b2-b130-b30968d8aa44", "3f57289b-8c60-48be-bd80-01f8099ca449", "cf106601-ab4f-4af9-b045-5295fe67b37d"]
+    # skip_task = ["cca530fc-4052-43b2-b130-b30968d8aa44", "3f57289b-8c60-48be-bd80-01f8099ca449", "cf106601-ab4f-4af9-b045-5295fe67b37d"]
+    skip_task = ["cca530fc-4052-43b2-b130-b30968d8aa44" ]
     for item in questions_data:
         task_id = item.get("task_id")
         question_text = item.get("question")
@@ -110,7 +108,7 @@ async def run_and_submit_all( profile: gr.OAuthProfile | None):
                 submitted_answer = await agent(task_id, question_text)
             else:
                 file_path = download_task_file(task_id)
-                submitted_answer = await agent(task_id, f"Question: {question_text}, file_path: {file_path}")
+                submitted_answer = await agent(task_id, f"{question_text}\tfile_path: {file_path}")
             answers_payload.append({"task_id": task_id, "submitted_answer": submitted_answer})
             results_log.append({"Task ID": task_id, "Question": question_text, "Submitted Answer": submitted_answer})
         except Exception as e:

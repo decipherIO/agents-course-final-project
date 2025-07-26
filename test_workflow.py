@@ -88,7 +88,8 @@ agent, ctx = build_agent()
 
 async def test_workflow():
     skip_questions = [ 3, 12, 14 ]
-    test_questions = [ 0 ]
+    # test_questions = [ 5, 11, 18 ] # CodeAct Tests
+    test_questions = [ 0, 7 ]
     question_len = len(manifest)
     test_cases = []
     for n in range(question_len):
@@ -103,7 +104,7 @@ async def test_workflow():
 
         if question_data["file_name"]:
             file_path = download_task_file(question_data["task_id"])
-            query = f"Question: {query}, file_path: {file_path}"
+            query = f"{query}\tfile_path: {file_path}"
 
         task_id = question_data["task_id"]
 

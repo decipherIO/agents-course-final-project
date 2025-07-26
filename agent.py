@@ -15,6 +15,7 @@ from tools import (
     MathCalculatorToolSpec,
     WikipediaToolSpec,
     YouTubeVideoAnalysisToolSpec,
+    WebBrowserToolSpec,
     get_code_executor,
 )
 
@@ -25,9 +26,10 @@ audiotranscription_tool = AudioTranscriptionToolSpec().to_tool_list()
 mathematical_tool = MathCalculatorToolSpec().to_tool_list()
 wikipedia_tool = WikipediaToolSpec().to_tool_list()
 youtube_analysis_tool = YouTubeVideoAnalysisToolSpec().to_tool_list()
-
+webbrowser_tool = WebBrowserToolSpec().to_tool_list()
 bravesearch_tool = BraveSearchToolSpec(api_key=os.getenv('BRAVE_KEY')).to_tool_list()
-research_tools = wikipedia_tool + bravesearch_tool + audiotranscription_tool + youtube_analysis_tool
+
+research_tools = wikipedia_tool + bravesearch_tool + youtube_analysis_tool + webbrowser_tool
 programming_tools = mathematical_tool
 general_tools = audiotranscription_tool
 
@@ -43,7 +45,7 @@ def build_code_agent() -> CodeActAgent:
 
     code_llm = OpenRouter(
         api_key=os.getenv('OPENROUTER_KEY'),
-        max_tokens=3500,
+        max_tokens=1080,
         context_window=5300,
         model="anthropic/claude-sonnet-4",
     )
@@ -51,8 +53,8 @@ def build_code_agent() -> CodeActAgent:
     code_executor = get_code_executor()
     agent = CodeActAgent(
         code_execute_fn=code_executor.execute,
-        name="programmer",
-        description="Writes and Executes Code. Also good for data analysis of spreadsheets and performing basic mathematical calculations",
+        name="coder",
+        description="Writes and Executes Code. Good for data analysis of spreadsheets, performing basic mathematical calculations and dealing with questions related to sets",
         system_prompt=str(_code_prompt),
         llm=code_llm,
         tools=programming_tools,
@@ -66,9 +68,10 @@ def build_research_agent() -> ReActAgent:
 
     research_llm = OpenRouter(
         api_key=os.getenv('OPENROUTER_KEY'),
-        max_tokens=380,
-        context_window=8096,
-        model="google/gemini-2.0-flash-001",
+        max_tokens=5080,
+        context_window=35096,
+        # model="openai/gpt-4.1",
+        model="google/gemini-2.5-flash",
     )
 
     agent = ReActAgent(
@@ -87,14 +90,16 @@ def build_research_agent() -> ReActAgent:
 
 def build_agent() -> tuple[AgentWorkflow, Context]:
 
-    code_act_agent = build_code_agent()
+    code_agent = build_code_agent()
     research_agent = build_research_agent()
 
     general_llm = OpenRouter(
         api_key=os.getenv('OPENROUTER_KEY'),
-        max_tokens=380,
-        context_window=2596,
-        model="google/gemini-2.5-flash",
+        max_tokens=3580,
+        context_window=5596,
+        model="openai/gpt-4.1",
+        # model="qwen/qwen3-235b-a22b-thinking-2507",
+        # model="google/gemini-2.5-flash",
         # model="google/gemini-2.0-flash-001",
     )
 
@@ -103,14 +108,14 @@ def build_agent() -> tuple[AgentWorkflow, Context]:
         description="Performs general tasks",
         tools=general_tools,
         llm=general_llm,
-        can_handoff_to=["researcher", "programmer"]
+        can_handoff_to=["researcher", "coder"]
     )
 
     general_agent_prompt = f"{_prompts['general_agent']}{_prompts['agent_reasoning']}{_prompts['answer_format']}{_prompts['current_conversation']}"
     general_agent_prompt_temp = PromptTemplate(template=str(general_agent_prompt))
     general_agent.update_prompts({"react_header": general_agent_prompt_temp})
 
-    agent = AgentWorkflow(agents=[general_agent, research_agent, code_act_agent], root_agent="general")
+    agent = AgentWorkflow(agents=[general_agent, research_agent, code_agent], root_agent="general")
 
     ctx = Context(agent)
 

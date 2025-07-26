@@ -12,11 +12,15 @@ from helpers import get_hash
 from bs4 import BeautifulSoup
 from openai import OpenAI
 from typing import Any, Dict, Tuple, List
-from pipelines import get_vector_store, get_string_pipeline
+from pipelines import get_vector_store, get_string_pipeline, get_html_pipeline
+from selenium import webdriver
+from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
 from llama_index.core import Document, VectorStoreIndex
 from llama_index.core.tools.tool_spec.base import BaseToolSpec
 from llama_index.llms.openrouter import OpenRouter
 from llama_index.embeddings.openai import OpenAIEmbedding, OpenAIEmbeddingModelType
+from llama_index.core.vector_stores.types import MetadataFilters, MetadataFilter, FilterOperator
 
 
 # Mathematical Tools
@@ -123,6 +127,13 @@ class WikipediaToolSpec(BaseToolSpec):
 
     def __init__(self) -> None:
         """Initializes the Wikipedia tool spec."""
+        self.vector_store = get_vector_store("wikipedia")
+        self.pipeline = get_string_pipeline(self.vector_store)
+        embed_model = OpenAIEmbedding(model=OpenAIEmbeddingModelType.TEXT_EMBED_3_SMALL, api_key=os.getenv("OPENAI_API_KEY"))
+        self.index = VectorStoreIndex.from_vector_store(
+            vector_store=self.vector_store, embed_model=embed_model
+        )
+
 
     def _get_page_documents(self, page_title: str, page_text: str) -> List[Document]:
         """
@@ -216,7 +227,7 @@ class WikipediaToolSpec(BaseToolSpec):
             return "No search results."
         return pages[0]
     
-    async def query_page(self, wiki_page: str, query: str) -> str:
+    def query_page(self, wiki_page: str, query: str) -> str:
         """
         Retrieves a single page from wikipedia and answers questions about the given query
         Use this tool after the 'search_for_pages" tool returns a result
@@ -234,25 +245,17 @@ class WikipediaToolSpec(BaseToolSpec):
         page_text = page_soup.get_text()
         try:
             documents = self._get_page_documents(wiki_page, page_text)
-            vector_store = get_vector_store("wikipedia")
-            pipeline = get_string_pipeline(vector_store)
-            await pipeline.arun(documents)
-
-            embed_model = OpenAIEmbedding(model=OpenAIEmbeddingModelType.TEXT_EMBED_3_SMALL, api_key=os.getenv("OPENAI_API_KEY"))
-
-            index = VectorStoreIndex.from_vector_store(
-                vector_store=vector_store, embed_model=embed_model
-            )
+            self.pipeline.run(documents=documents)
 
             llm = OpenRouter(
                 api_key=os.getenv('OPENROUTER_KEY'),
-                max_tokens=250,
-                context_window=15096,
-                model="google/gemini-2.5-flash",
+                max_tokens=180,
+                context_window=10096,
+                model="openai/gpt-4.1",
             )
-            query_engine = index.as_query_engine(
+            query_engine = self.index.as_query_engine(
                 llm=llm,
-                similarity_top_k=5,
+                similarity_top_k=7,
                 response_mode="compact",
             )
             response = query_engine.query(query)
@@ -279,7 +282,6 @@ class WikipediaToolSpec(BaseToolSpec):
         html_converter.ignore_links = True
         page_text = html_converter.handle(page_html)
         return page_text
-
 
 
 class AudioTranscriptionToolSpec(BaseToolSpec):
@@ -355,11 +357,96 @@ class YouTubeVideoAnalysisToolSpec(BaseToolSpec):
             temperature=0.0,
             max_tokens=580,
             context_window=4096,
-            model="google/gemini-2.5-pro-preview",
+            model="google-vertex/us",
         )
 
         response = llm.complete(question_with_url)
         return str(response)
+
+
+class WebBrowserToolSpec(BaseToolSpec):
+    """WebBrowser tool spec"""
+
+    spec_functions = ["query_webpage"]
+
+    def __init__(self):
+        """Initializes the Web Browser tool spec."""
+        options = webdriver.FirefoxOptions()
+        options.add_argument("--headless")
+        options.add_argument("--force-device-scale-factor=1")
+        options.add_argument("--window-size=1000,1350")
+        options.add_argument("--disable-pdf-viewer")
+        options.add_argument("--window-position=0,0")
+        self.driver = webdriver.Firefox(options=options)
+        self.vector_store = get_vector_store("webpages")
+        self.pipeline = get_html_pipeline(self.vector_store)
+        embed_model = OpenAIEmbedding(model=OpenAIEmbeddingModelType.TEXT_EMBED_3_SMALL, api_key=os.getenv("OPENAI_API_KEY"))
+        self.index = VectorStoreIndex.from_vector_store(
+            vector_store=self.vector_store, embed_model=embed_model
+        ) 
+
+
+    def _get_webpage(self, url: str) -> Document:
+        """
+        Retrieves a given webpage from a url
+
+        Args:
+            url (str): The url string of the webpage to retrieve
+
+        Returns:
+            Document: A document containing the contents of the webpage
+
+        """
+
+        self.driver.get(url)
+        self.driver.implicitly_wait(5)
+        page_html = self.driver.page_source
+        page_title = self.driver.title
+        page_url = self.driver.current_url
+        page_hash = f"{get_hash(page_url)}.html"
+        return Document(
+            id_=page_hash,
+            text=page_html,
+            metadata={ "id_": page_hash, "url": page_url, "title": page_title }
+        )
+
+
+    def query_webpage(self, url: str, query: str) -> str:
+        """
+        Retrieves a given webpage from a url and asks a question about the webpage. Returns a answer to the question
+
+        Args:
+            url (str): A url string of the webpage to query
+            query (str): A question to ask about the webpage
+
+        Returns:
+            answer (str): A string with possible relevant answer to the query
+
+        """
+
+        page_doc = self._get_webpage(url)
+        documents = [page_doc]
+        self.pipeline.run(documents=documents)
+        llm = OpenRouter(
+            api_key=os.getenv('OPENROUTER_KEY'),
+            max_tokens=180,
+            context_window=10096,
+            model="openai/gpt-4.1"
+        )
+        filters = MetadataFilters(
+            filters=[
+                MetadataFilter(key="id_", operator=FilterOperator.EQ, value=page_doc.id_)
+            ]
+        )
+        query_engine = self.index.as_query_engine(
+            llm=llm,
+            similarity_top_k=7,
+            response_mode="compact",
+            filters=filters,
+        )
+        response = query_engine.query(query)
+        return str(response)
+    
 
 
 class SimpleCodeExecutor:
