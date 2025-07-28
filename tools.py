@@ -240,6 +240,8 @@ class WikipediaToolSpec(BaseToolSpec):
             str: A string containing the answer of the query or a string of the contents of the wikipedia page.
         """
         page = wikipedia.page(wiki_page)
+        if page.title != wiki_page:
+            return "Could not retrieve the desired wikipedia page. Retrieve the Wikipedia page with the web browser tool"
         page_html = page.html()
         page_soup = BeautifulSoup(page_html, 'html.parser')
         page_text = page_soup.get_text()
@@ -249,7 +251,7 @@ class WikipediaToolSpec(BaseToolSpec):
 
             llm = OpenRouter(
                 api_key=os.getenv('OPENROUTER_KEY'),
-                max_tokens=180,
+                max_tokens=1080,
                 context_window=10096,
                 model="openai/gpt-4.1",
             )
@@ -429,7 +431,7 @@ class WebBrowserToolSpec(BaseToolSpec):
         self.pipeline.run(documents=documents)
         llm = OpenRouter(
             api_key=os.getenv('OPENROUTER_KEY'),
-            max_tokens=180,
+            max_tokens=1080,
             context_window=10096,
             model="openai/gpt-4.1"
         )
