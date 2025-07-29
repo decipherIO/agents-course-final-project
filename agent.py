@@ -5,10 +5,8 @@ from llama_index.core import PromptTemplate
 from llama_index.core.workflow import Context
 from llama_index.core.agent.workflow import AgentWorkflow, ReActAgent, CodeActAgent
 from llama_index.tools.brave_search import BraveSearchToolSpec
-from llama_index.tools.wikipedia import WikipediaToolSpec
 from llama_index.llms.openrouter import OpenRouter
 
-from helpers import setup_langfuse
 
 from tools import (
     AudioTranscriptionToolSpec,

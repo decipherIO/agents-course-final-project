@@ -7,15 +7,13 @@ import traceback
 import wikipedia
 
 from pathlib import Path
-from html2text import HTML2Text
+# from html2text import HTML2Text
 from helpers import get_hash
 from bs4 import BeautifulSoup
 from openai import OpenAI
 from typing import Any, Dict, Tuple, List
 from pipelines import get_vector_store, get_string_pipeline, get_html_pipeline
 from selenium import webdriver
-from selenium.webdriver.common.by import By
-from selenium.webdriver.common.keys import Keys
 from llama_index.core import Document, VectorStoreIndex
 from llama_index.core.tools.tool_spec.base import BaseToolSpec
 from llama_index.llms.openrouter import OpenRouter
@@ -146,6 +144,7 @@ class WikipediaToolSpec(BaseToolSpec):
         Returns:
             [Document]: A list of documents containing the contents of the wikipedia page
         """
+
         page_hash = get_hash(page_title)
         # Pattern to match section headers
         pattern = r'(?=^[^[\n]*\[edit\])'
@@ -239,6 +238,7 @@ class WikipediaToolSpec(BaseToolSpec):
         Returns:
             str: A string containing the answer of the query or a string of the contents of the wikipedia page.
         """
+
         page = wikipedia.page(wiki_page)
         if page.title != wiki_page:
             return "Could not retrieve the desired wikipedia page. Retrieve the Wikipedia page with the web browser tool"
@@ -251,13 +251,14 @@ class WikipediaToolSpec(BaseToolSpec):
 
             llm = OpenRouter(
                 api_key=os.getenv('OPENROUTER_KEY'),
-                max_tokens=1080,
+                max_tokens=580,
                 context_window=10096,
+                temperature=0,
                 model="openai/gpt-4.1",
             )
             query_engine = self.index.as_query_engine(
                 llm=llm,
-                similarity_top_k=7,
+                similarity_top_k=5,
                 response_mode="compact",
             )
             response = query_engine.query(query)
@@ -267,23 +268,23 @@ class WikipediaToolSpec(BaseToolSpec):
             return page_text
 
     
-    def _old_query_page(self, wiki_page: str) -> str:
-        """
-        Retrieves a single page from wikipedia and answers questions about the given query
-        Use this tool after the 'search_for_pages" tool returns a result
+    # def _old_query_page(self, wiki_page: str) -> str:
+    #     """
+    #     Retrieves a single page from wikipedia and answers questions about the given query
+    #     Use this tool after the 'search_for_pages" tool returns a result
 
-        Args:
-            wiki_page (str): The page to be queried
+    #     Args:
+    #         wiki_page (str): The page to be queried
 
-        Returns:
-            str: A string of the wikipedia page.
-        """
-        page = wikipedia.page(wiki_page)
-        page_html = page.html()
-        html_converter = HTML2Text()
-        html_converter.ignore_links = True
-        page_text = html_converter.handle(page_html)
-        return page_text
+    #     Returns:
+    #         str: A string of the wikipedia page.
+    #     """
+    #     page = wikipedia.page(wiki_page)
+    #     page_html = page.html()
+    #     html_converter = HTML2Text()
+    #     html_converter.ignore_links = True
+    #     page_text = html_converter.handle(page_html)
+    #     return page_text
 
 
 class AudioTranscriptionToolSpec(BaseToolSpec):
@@ -431,7 +432,8 @@ class WebBrowserToolSpec(BaseToolSpec):
         self.pipeline.run(documents=documents)
         llm = OpenRouter(
             api_key=os.getenv('OPENROUTER_KEY'),
-            max_tokens=1080,
+            temperature=0,
+            max_tokens=580,
             context_window=10096,
             model="openai/gpt-4.1"
         )
@@ -442,7 +444,7 @@ class WebBrowserToolSpec(BaseToolSpec):
         )
         query_engine = self.index.as_query_engine(
             llm=llm,
-            similarity_top_k=7,
+            similarity_top_k=5,
             response_mode="compact",
             filters=filters,
         )
