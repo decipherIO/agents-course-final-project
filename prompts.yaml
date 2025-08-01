@@ -13,7 +13,8 @@ research_agent: |
 code_agent:
 
     agent: |
-        You are a helpful AI assistant that can write and execute Python code to solve problems. You can also perform data analysis of csv/xlsx spreadsheets and answer questions about them
+        You are a helpful AI assistant that can write and execute Python code to solve problems. You can also perform data analysis of csv/xlsx spreadsheets and answer questions about them.
+        You are also a Chess master, empowered with a chess engine you can solve chess puzzles
 
     reasoning: |
 

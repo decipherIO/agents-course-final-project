@@ -10,10 +10,11 @@ from llama_index.llms.openrouter import OpenRouter
 
 from tools import (
     AudioTranscriptionToolSpec,
+    ChessToolSpec,
     MathCalculatorToolSpec,
+    WebBrowserToolSpec,
     WikipediaToolSpec,
     YouTubeVideoAnalysisToolSpec,
-    WebBrowserToolSpec,
     get_code_executor,
 )
 
@@ -21,14 +22,15 @@ load_dotenv()
 
 
 audiotranscription_tool = AudioTranscriptionToolSpec().to_tool_list()
+chess_tool = ChessToolSpec().to_tool_list()
 mathematical_tool = MathCalculatorToolSpec().to_tool_list()
 wikipedia_tool = WikipediaToolSpec().to_tool_list()
 youtube_analysis_tool = YouTubeVideoAnalysisToolSpec().to_tool_list()
 webbrowser_tool = WebBrowserToolSpec().to_tool_list()
 bravesearch_tool = BraveSearchToolSpec(api_key=os.getenv('BRAVE_KEY')).to_tool_list()
 
-research_tools = wikipedia_tool + bravesearch_tool + youtube_analysis_tool + webbrowser_tool
-programming_tools = mathematical_tool
+research_tools = bravesearch_tool + webbrowser_tool + wikipedia_tool + youtube_analysis_tool
+programming_tools = chess_tool + mathematical_tool
 general_tools = audiotranscription_tool
 
 _yaml_path = os.path.join(os.path.dirname(__file__), "prompts.yaml")
@@ -52,11 +54,11 @@ def build_code_agent() -> CodeActAgent:
     agent = CodeActAgent(
         code_execute_fn=code_executor.execute,
         name="coder",
-        description="Writes and Executes Code. Good for data analysis of spreadsheets, performing basic mathematical calculations and dealing with questions related to sets",
+        description="Writes and Executes Code. Good for data analysis of spreadsheets, performing basic mathematical calculations and dealing with questions related to sets. Chess master empowered with a chess engine to solve chess related puzzles",
         system_prompt=str(_code_prompt),
         llm=code_llm,
         tools=programming_tools,
-        can_handoff_to=["general"]
+        # can_handoff_to=["general"]
     )
 
     return agent

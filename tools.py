@@ -5,15 +5,22 @@ import contextlib
 import ast
 import traceback
 import wikipedia
+import shutil
+import mimetypes
+import base64
+import requests
+import chess
 
 from pathlib import Path
 # from html2text import HTML2Text
+from PIL import Image
 from helpers import get_hash
 from bs4 import BeautifulSoup
 from openai import OpenAI
 from typing import Any, Dict, Tuple, List
 from pipelines import get_vector_store, get_string_pipeline, get_html_pipeline
 from selenium import webdriver
+from stockfish import Stockfish
 from llama_index.core import Document, VectorStoreIndex
 from llama_index.core.tools.tool_spec.base import BaseToolSpec
 from llama_index.llms.openrouter import OpenRouter
@@ -226,6 +233,7 @@ class WikipediaToolSpec(BaseToolSpec):
             return "No search results."
         return pages[0]
     
+
     def query_page(self, wiki_page: str, query: str) -> str:
         """
         Retrieves a single page from wikipedia and answers questions about the given query
@@ -452,6 +460,182 @@ class WebBrowserToolSpec(BaseToolSpec):
         return str(response)
     
 
+class ChessToolSpec(BaseToolSpec):
+    """Chess tool spec"""
+
+    spec_functions = ["image_to_fen", "uci_to_san", "get_best_move"]
+
+    def __init__(self):
+        """Initialises Chess tool spec"""
+
+
+    def _get_image_uri(self, image_path: str) -> str:
+
+        """
+        Reads an image file and converts it to a data uri
+        
+        Args:
+            image_path (str): The file path of the chessboard image
+
+        Returns:
+            uri (str): A string of the image uri
+        
+        """
+
+        if not os.path.exists(image_path):
+            raise FileNotFoundError(f"Error: Image not found at path: {image_path}")
+        
+        mime_type, _ = mimetypes.guess_type(image_path)
+
+        if not mime_type or not mime_type.startswith('image/'):
+            print(f"get_image_url: Warning: Could not detect the mimetype of image: {image_path}. Defaulting to image/jpeg")
+            mime_type = 'image/jpeg' # Fallback
+
+        with open(image_path, "rb") as image_file:
+            encoded = base64.b64encode(image_file.read()).decode("utf-8")
+            return f"data:{mime_type};base64,{encoded}"
+
+
+    def image_to_fen(self, image_path: str, black_turn: bool) -> str:
+
+        """
+        Retrieves the fen notation from a chessboard image
+        
+        Args:
+            image_path (str): The file path of the chessboard image
+            black_turn (bool): If it is black turn to play. If it is black turn then set to True. If it is not then set to False
+
+        Returns:
+            fen_notation (str): A string of the FEN notation
+        
+        """
+
+        def fix_fen_format(fen: str) -> str:
+            return fen.replace("_", " ")
+
+        try:
+            
+            image_uri = self._get_image_uri(image_path)
+            
+            payload = {
+                "board_orientation": "predict",
+                "cropped": False,
+                "current_player": "black" if black_turn else "white",
+                "image": image_uri,
+                "predict_turn": True
+            }
+
+            response = requests.post(
+                'http://app.chessvision.ai/predict',
+                json=payload,
+                timeout=30
+            )
+        
+            result = response.json()
+
+            if not result.get("success"):
+                raise ValueError(f"Chessvision.ai returned a failed response: {result}")
+
+            fen_string = result.get("result")
+
+            if not fen_string:
+                raise ValueError(f"Chessvision.ai failed to return a FEN string")
+            else:
+                return fix_fen_format(result["result"])
+
+        except FileNotFoundError:
+            raise
+        except requests.RequestException as e:
+            print(f"image_to_fen: Chessvision.ai API request failed: {e}")
+            raise
+        except (ValueError, KeyError) as e:
+            print(f"image_to_fen Invalid API response: {e}")
+            raise
+        except Exception as e:
+            print(f"image_to_fen: Unexpected error occured: {e}")
+            raise
+
+
+    def _get_chess_engine(self) -> str:
+
+        """
+        Helper function that retrieves the file path to the chess engine
+
+        Args:
+
+        Returns:
+            path (str): The file path of the chess engine. Return None if no chess engine is installed
+
+        """
+
+        path = shutil.which("stockfish")
+        return path if path else None
+    
+
+    def uci_to_san(self, fen: str, uci_move: str) -> str:
+
+        """
+        Convert a move given in UCI coordinate notation (e.g. 'e2e4', 'e7e8q')
+        to Short Algebraic Notation (SAN) for the position described by `fen`
+
+        Args:
+            fen (str): A FEN string that includes the side‑to‑move field
+            uci_move (str): Move in UCI notation as returned by Stockfish
+
+        Returns:
+            san_move (str): The move in SAN (e.g. 'Nf3+', 'exd8=Q#', 'O‑O')
+
+        """
+
+        board = chess.Board(fen)
+
+        try:
+            move = chess.Move.from_uci(uci_move)
+        except ValueError as err:
+            raise ValueError(f"Bad UCI move '{uci_move}': {err}")
+
+        if move not in board.legal_moves:
+            raise ValueError(f"Move {uci_move} is illegal in the given position")
+
+        return board.san(move)
+
+
+    def get_best_move(self, fen: str, san: bool = True) -> str:
+
+        """
+        Initialises the chess engine and gets the best move for the current player based on a given FEN string
+
+        Args:
+            fen (str): A FEN string containing the position of all pieces on the chess board
+            san (bool): Specifies whether to return a SAN (Short Algebriac Notation) or UCI string of the best move to make
+
+        Returns:
+            uci or san move (str): Returns an UCI or SAN string of the best move to make based on the FEN string
+
+        """
+
+        engine_path = self._get_chess_engine()
+        if not engine_path:
+            raise FileNotFoundError("Error: Stockfish chess engine not installed")
+
+        engine = Stockfish(path=engine_path)
+        engine.set_fen_position(fen)
+        best_move = engine.get_best_move()
+
+        if not best_move:
+            raise ValueError(f"Stockfish could not determine a best move for FEN: {fen}")
+        
+        try:
+            if san:
+                san_answer = self.uci_to_san(fen, best_move)
+                return san_answer
+            else:
+                return best_move
+        except Exception as e:
+            print(e)
+            raise ValueError("Error converting uci to san")
+
+
 
 class SimpleCodeExecutor:
     """
@@ -541,20 +725,32 @@ class SimpleCodeExecutor:
 def get_code_executor():
 
     calculator = MathCalculatorToolSpec()
+    chess = ChessToolSpec()
+
+    local_funcs = {}
 
     calc_funcs = {
         name: getattr(calculator, name) for name in calculator.spec_functions
     }
 
+    chess_funcs = {
+        name: getattr(chess, name) for name in chess.spec_functions
+    }
+
+    local_funcs.update(calc_funcs)
+    local_funcs.update(chess_funcs)
+
     code_executor = SimpleCodeExecutor(
         # give access to our functions defined above
-        locals=calc_funcs,
+        locals=local_funcs,
         globals={
             # give access to all builtins
             "__builtins__": __builtins__,
-            # give access to numpy
+            # give access to numpy, pandas and chess
             "np": __import__("numpy"),
-            "pd": __import__("pandas")
+            "pd": __import__("pandas"),
+            "chess": __import__("chess"),
+            "chess.engine": __import__("chess.engine")
         },
     )
 

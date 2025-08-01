@@ -89,7 +89,8 @@ agent, ctx = build_agent()
 async def test_workflow():
     skip_questions = [ 3, 12, 14 ]
     # test_questions = [ 5, 11, 18 ] # CodeAct Tests
-    test_questions = [ 0, 7, 15, 16 ]
+    # test_questions = [ 0, 7, 15, 16 ]
+    test_questions = [ 3, 5, 11, 18 ]
     question_len = len(manifest)
     test_cases = []
     for n in range(question_len):
@@ -111,7 +112,7 @@ async def test_workflow():
         if langfuse:
             with langfuse.start_as_current_span(name="deepeval-test"):
                 handler = agent.run(query, ctx=ctx)
-                # await print_agent_events(handler)
+                await print_agent_events(handler)
                 response = await handler
                 langfuse.update_current_trace(input=query, output=str(response), session_id=task_id)
                 langfuse.flush()

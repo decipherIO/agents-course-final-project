@@ -67,22 +67,22 @@ async def print_agent_events(handler: WorkflowHandler) -> None:
     async for event in handler.stream_events():
             if isinstance(event, AgentStream):
                 print(event.delta, end="", flush=True)
-                print(event.response)  # the current full response
-                print(event.raw)  # the raw llm api response
-                print(event.current_agent_name)  # the current agent name
-            elif isinstance(event, AgentInput):
-                print(event.input)  # the current input messages
-                print(event.current_agent_name)  # the current agent name
-            elif isinstance(event, AgentOutput):
-                print(event.response)  # the current full response
-                print(event.tool_calls)  # the selected tool calls, if any
-                print(event.raw)  # the raw llm api response
+                # print(event.response)  # the current full response
+                # print(event.raw)  # the raw llm api response
+                # print(event.current_agent_name)  # the current agent name
+            # elif isinstance(event, AgentInput):
+            #     print(event.input)  # the current input messages
+            #     print(event.current_agent_name)  # the current agent name
+            # elif isinstance(event, AgentOutput):
+            #     print(event.response)  # the current full response
+            #     print(event.tool_calls)  # the selected tool calls, if any
+            #     print(event.raw)  # the raw llm api response
             elif isinstance(event, ToolCallResult):
-                print(event.tool_name)  # the tool name
-                print(event.tool_kwargs)  # the tool kwargs
+                # print(event.tool_name)  # the tool name
+                # print(event.tool_kwargs)  # the tool kwargs
                 print(event.tool_output)  # the tool output
             elif isinstance(event, ToolCall):
-                print(event.tool_name)  # the tool name
+            #     print(event.tool_name)  # the tool name
                 print(event.tool_kwargs)  # the tool kwargs
 
 
