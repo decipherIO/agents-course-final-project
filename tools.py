@@ -249,7 +249,7 @@ class WikipediaToolSpec(BaseToolSpec):
 
         page = wikipedia.page(wiki_page)
         if page.title != wiki_page:
-            return "Could not retrieve the desired wikipedia page. Retrieve the Wikipedia page with the web browser tool"
+            raise "Error: Could not retrieve the wikipedia page."
         page_html = page.html()
         page_soup = BeautifulSoup(page_html, 'html.parser')
         page_text = page_soup.get_text()
