@@ -12,7 +12,6 @@ import requests
 import chess
 
 from pathlib import Path
-# from html2text import HTML2Text
 from PIL import Image
 from helpers import get_hash
 from bs4 import BeautifulSoup
@@ -128,7 +127,7 @@ class WikipediaToolSpec(BaseToolSpec):
 
     """Wikipedia tool spec"""
 
-    spec_functions = ["search_for_pages", "query_page"]
+    spec_functions = ["wikipedia_search", "query_wikipedia_page"]
 
     def __init__(self) -> None:
         """Initializes the Wikipedia tool spec."""
@@ -158,8 +157,11 @@ class WikipediaToolSpec(BaseToolSpec):
         sections = re.split(pattern, page_text, flags=re.MULTILINE)
 
         documents = []
+
+        summary_hash = get_hash(f"{page_title} Summary")
+
         summary = Document(
-            id_ = page_hash,
+            id_ = summary_hash,
             text = sections[0],
             metadata = { "title": page_title, "Section": "Summary" }
         )
@@ -182,6 +184,7 @@ class WikipediaToolSpec(BaseToolSpec):
                 
             title = title_match.group(1).strip()
             content_lines = lines[1:]
+            section_hash = get_hash(f"{page_title} {title}")
             
             # Separate immediate content from subsections
             immediate_content = []
@@ -200,7 +203,7 @@ class WikipediaToolSpec(BaseToolSpec):
             # Add immediate content if any
             if immediate_content:
                 new_doc = Document(
-                    id_ = page_hash,
+                    id_ = section_hash,
                     text = ' '.join(immediate_content).strip(),
                     metadata = { "title": page_title, "Section": title }
                 )
@@ -209,7 +212,7 @@ class WikipediaToolSpec(BaseToolSpec):
             # Recursively parse subsections if any
             if remaining_content:
                 rem_doc = Document(
-                    id_ = page_hash,
+                    id_ = section_hash,
                     text = ' '.join(remaining_content),
                     metadata = { "title": page_title, "Section": title }
                 )
@@ -218,11 +221,10 @@ class WikipediaToolSpec(BaseToolSpec):
         return documents
 
 
-    def search_for_pages(self, query: str) -> str:
+    def wikipedia_search(self, query: str) -> str:
         """
         Search Wikipedia for a page related to the given query.
-        Use this tool to search for pages related to the given query on Wikipedia.
-        this tool returns the title of the most relevant page related to the query
+        This tool returns the title of the most relevant page related to the query
 
         Args:
             query (str): The string to search for
@@ -234,10 +236,10 @@ class WikipediaToolSpec(BaseToolSpec):
         return pages[0]
     
 
-    def query_page(self, wiki_page: str, query: str) -> str:
+    def query_wikipedia_page(self, wiki_page: str, query: str) -> str:
         """
-        Retrieves a single page from wikipedia and answers questions about the given query
-        Use this tool after the 'search_for_pages" tool returns a result
+        Retrieves a single page from wikipedia and answers questions about the given query. Raises an error if no such page exists.
+        If a error is raised search for the wikipedia page on the web and use the `query_webpage` tool to query the webpage instead of this tool.
 
         Args:
             wiki_page (str): The page to be queried
@@ -249,18 +251,22 @@ class WikipediaToolSpec(BaseToolSpec):
 
         page = wikipedia.page(wiki_page)
         if page.title != wiki_page:
-            raise "Error: Could not retrieve the wikipedia page."
+            raise ValueError("Error: Could not retrieve the wikipedia page.")
         page_html = page.html()
         page_soup = BeautifulSoup(page_html, 'html.parser')
         page_text = page_soup.get_text()
         try:
             documents = self._get_page_documents(wiki_page, page_text)
             self.pipeline.run(documents=documents)
-
+            filters = MetadataFilters(
+                filters=[
+                    MetadataFilter(key="title", operator=FilterOperator.EQ, value=page.title)
+                ]
+            )
             llm = OpenRouter(
                 api_key=os.getenv('OPENROUTER_KEY'),
-                max_tokens=580,
-                context_window=10096,
+                max_tokens=1024,
+                context_window=16384,
                 temperature=0,
                 model="openai/gpt-4.1",
             )
@@ -276,36 +282,17 @@ class WikipediaToolSpec(BaseToolSpec):
             return page_text
 
     
-    # def _old_query_page(self, wiki_page: str) -> str:
-    #     """
-    #     Retrieves a single page from wikipedia and answers questions about the given query
-    #     Use this tool after the 'search_for_pages" tool returns a result
-
-    #     Args:
-    #         wiki_page (str): The page to be queried
-
-    #     Returns:
-    #         str: A string of the wikipedia page.
-    #     """
-    #     page = wikipedia.page(wiki_page)
-    #     page_html = page.html()
-    #     html_converter = HTML2Text()
-    #     html_converter.ignore_links = True
-    #     page_text = html_converter.handle(page_html)
-    #     return page_text
-
-
 class AudioTranscriptionToolSpec(BaseToolSpec):
 
-    spec_functions = ["convert_audio_to_text"]
+    spec_functions = ["transcribe"]
 
     def __init__(self):
         """Initializes the Audio Transcription tool spec"""
 
-    def convert_audio_to_text(self, file_path: str) -> str:
+    def transcribe(self, file_path: str) -> str:
 
         """
-        Converts a audio file to pure text
+        Converts a audio file to pure text. Supports mp3, mp4, mpeg, mpga, m4a, wav, and webm formats
 
         Args:
             file_path (str): The file path of the audio file.
@@ -424,7 +411,8 @@ class WebBrowserToolSpec(BaseToolSpec):
 
     def query_webpage(self, url: str, query: str) -> str:
         """
-        Retrieves a given webpage from a url and asks a question about the webpage. Returns a answer to the question
+        Retrieves a given webpage from a url and asks a question about the webpage.
+        Returns a answer to the query
 
         Args:
             url (str): A url string of the webpage to query
@@ -440,14 +428,14 @@ class WebBrowserToolSpec(BaseToolSpec):
         self.pipeline.run(documents=documents)
         llm = OpenRouter(
             api_key=os.getenv('OPENROUTER_KEY'),
+            max_tokens=1024,
+            context_window=16384,
             temperature=0,
-            max_tokens=580,
-            context_window=10096,
             model="openai/gpt-4.1"
         )
         filters = MetadataFilters(
             filters=[
-                MetadataFilter(key="id_", operator=FilterOperator.EQ, value=page_doc.id_)
+                MetadataFilter(key="doc_id", operator=FilterOperator.EQ, value=page_doc.id_)
             ]
         )
         query_engine = self.index.as_query_engine(

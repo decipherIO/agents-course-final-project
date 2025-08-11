@@ -14,8 +14,8 @@ def get_string_pipeline(vector_store: ChromaVectorStore) -> IngestionPipeline:
     pipeline = IngestionPipeline(
         transformations=[
             SentenceSplitter(
-                chunk_size=1024,
-                chunk_overlap=20
+                chunk_size=1536,
+                chunk_overlap=32
             ),
             OpenAIEmbedding(model=OpenAIEmbeddingModelType.TEXT_EMBED_3_SMALL),
         ],
@@ -30,7 +30,7 @@ def get_html_pipeline(vector_store: ChromaVectorStore) -> IngestionPipeline:
             HTMLNodeParser(),
             SentenceSplitter(
                 chunk_size=1024,
-                chunk_overlap=20
+                chunk_overlap=18
             ),
             OpenAIEmbedding(model=OpenAIEmbeddingModelType.TEXT_EMBED_3_SMALL),
         ],
