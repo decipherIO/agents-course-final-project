@@ -89,10 +89,7 @@ agent, ctx = build_agent()
 async def test_workflow():
     skip_questions = [ 3, 12, 14 ]
     # test_questions = [ 5, 11, 18 ] # CodeAct Tests
-    # test_questions = [ 0, 7, 15, 16 ]
-    test_questions = [ 12 ]
-    # test_questions = [ 0, 16 ]
-    # test_questions = [ 3, 5, 11, 18 ]
+    test_questions = [ 0, 7, 15, 16 ]
     # test_questions = []
     question_len = len(manifest)
     test_cases = []

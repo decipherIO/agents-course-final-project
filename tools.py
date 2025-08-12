@@ -158,12 +158,9 @@ class WikipediaToolSpec(BaseToolSpec):
 
         documents = []
 
-        summary_hash = get_hash(f"{page_title} Summary")
-
         summary = Document(
-            id_ = summary_hash,
             text = sections[0],
-            metadata = { "title": page_title, "Section": "Summary" }
+            metadata = { "wiki_hash": page_hash, "title": page_title, "Section": "Summary" }
         )
         documents.append(summary)
         
@@ -184,7 +181,6 @@ class WikipediaToolSpec(BaseToolSpec):
                 
             title = title_match.group(1).strip()
             content_lines = lines[1:]
-            section_hash = get_hash(f"{page_title} {title}")
             
             # Separate immediate content from subsections
             immediate_content = []
@@ -203,18 +199,16 @@ class WikipediaToolSpec(BaseToolSpec):
             # Add immediate content if any
             if immediate_content:
                 new_doc = Document(
-                    id_ = section_hash,
                     text = ' '.join(immediate_content).strip(),
-                    metadata = { "title": page_title, "Section": title }
+                    metadata = { "wiki_hash": page_hash, "title": page_title, "Section": title }
                 )
                 documents.append(new_doc)
             
             # Recursively parse subsections if any
             if remaining_content:
                 rem_doc = Document(
-                    id_ = section_hash,
                     text = ' '.join(remaining_content),
-                    metadata = { "title": page_title, "Section": title }
+                    metadata = { "wiki_hash": page_hash, "title": page_title, "Section": title }
                 )
                 documents.append(rem_doc)
         
@@ -249,18 +243,12 @@ class WikipediaToolSpec(BaseToolSpec):
             str: A string containing the answer of the query or a string of the contents of the wikipedia page.
         """
 
-        page = wikipedia.page(wiki_page)
-        if page.title != wiki_page:
-            raise ValueError("Error: Could not retrieve the wikipedia page.")
-        page_html = page.html()
-        page_soup = BeautifulSoup(page_html, 'html.parser')
-        page_text = page_soup.get_text()
+        wiki_hash = get_hash(wiki_page)
         try:
-            documents = self._get_page_documents(wiki_page, page_text)
-            self.pipeline.run(documents=documents)
+            
             filters = MetadataFilters(
                 filters=[
-                    MetadataFilter(key="title", operator=FilterOperator.EQ, value=page.title)
+                    MetadataFilter(key="wiki_hash", operator=FilterOperator.EQ, value=wiki_hash)
                 ]
             )
             llm = OpenRouter(
@@ -274,9 +262,23 @@ class WikipediaToolSpec(BaseToolSpec):
                 llm=llm,
                 similarity_top_k=5,
                 response_mode="compact",
+                filters=filters
             )
             response = query_engine.query(query)
+            if len(response.source_nodes) == 0:
+                page = wikipedia.page(wiki_page)
+                if page.title != wiki_page:
+                    raise ValueError("Error: Could not retrieve the wikipedia page.")
+                page_html = page.html()
+                page_soup = BeautifulSoup(page_html, 'html.parser')
+                page_text = page_soup.get_text()
+                documents = self._get_page_documents(wiki_page, page_text)
+                self.pipeline.run(documents=documents)
+                response = query_engine.query(query)
+
             return str(response)
+        except ValueError as ve:
+            raise ve
         except Exception as e:
             print(e)
             return page_text
@@ -317,7 +319,7 @@ class AudioTranscriptionToolSpec(BaseToolSpec):
             return transcription.text
         except Exception as e:
             print(e)
-            return "Audio could not be transcribed"
+            raise Exception("Audio could not be transcribed")
 
 
 class YouTubeVideoAnalysisToolSpec(BaseToolSpec):
@@ -401,11 +403,10 @@ class WebBrowserToolSpec(BaseToolSpec):
         page_html = self.driver.page_source
         page_title = self.driver.title
         page_url = self.driver.current_url
-        page_hash = f"{get_hash(page_url)}.html"
+        page_hash = f"{get_hash(url)}.html"
         return Document(
-            id_=page_hash,
             text=page_html,
-            metadata={ "id_": page_hash, "url": page_url, "title": page_title }
+            metadata={ "page_hash": page_hash, "url": page_url, "title": page_title }
         )
 
 
@@ -423,9 +424,7 @@ class WebBrowserToolSpec(BaseToolSpec):
 
         """
 
-        page_doc = self._get_webpage(url)
-        documents = [page_doc]
-        self.pipeline.run(documents=documents)
+        page_hash = f"{get_hash(url)}.html"
         llm = OpenRouter(
             api_key=os.getenv('OPENROUTER_KEY'),
             max_tokens=1024,
@@ -435,16 +434,22 @@ class WebBrowserToolSpec(BaseToolSpec):
         )
         filters = MetadataFilters(
             filters=[
-                MetadataFilter(key="doc_id", operator=FilterOperator.EQ, value=page_doc.id_)
+                MetadataFilter(key="page_hash", operator=FilterOperator.EQ, value=page_hash)
             ]
         )
         query_engine = self.index.as_query_engine(
             llm=llm,
             similarity_top_k=5,
-            response_mode="compact",
+            response_mode="refine",
             filters=filters,
         )
         response = query_engine.query(query)
+        if len(response.source_nodes) == 0:
+            page_doc = self._get_webpage(url)
+            documents = [page_doc]
+            self.pipeline.run(documents=documents)
+            response = query_engine.query(query)
+
         return str(response)
     
 

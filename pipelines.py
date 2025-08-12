@@ -1,12 +1,16 @@
 import chromadb
+from chromadb.api.models import Collection
 from llama_index.core.node_parser import SentenceSplitter, HTMLNodeParser
 from llama_index.core.ingestion import IngestionPipeline
 from llama_index.vector_stores.chroma import ChromaVectorStore
 from llama_index.embeddings.openai import OpenAIEmbedding, OpenAIEmbeddingModelType
 
-def get_vector_store(db_name: str) -> ChromaVectorStore:
+def get_db(db_name: str) -> Collection:
     db = chromadb.PersistentClient(path=f"./db/{db_name}_chroma_db")
-    chroma_collection = db.get_or_create_collection(db_name)
+    return db.get_or_create_collection(db_name)
+
+def get_vector_store(db_name: str) -> ChromaVectorStore:
+    chroma_collection = get_db(db_name)
     return ChromaVectorStore(chroma_collection=chroma_collection)
 
 def get_string_pipeline(vector_store: ChromaVectorStore) -> IngestionPipeline:
