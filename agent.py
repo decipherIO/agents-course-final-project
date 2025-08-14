@@ -7,11 +7,11 @@ from llama_index.core.agent.workflow import AgentWorkflow, ReActAgent, CodeActAg
 from llama_index.tools.brave_search import BraveSearchToolSpec
 from llama_index.llms.openrouter import OpenRouter
 
-
 from tools import (
     AudioTranscriptionToolSpec,
     ChessToolSpec,
     MathCalculatorToolSpec,
+    SportStatsToolSpec,
     WebBrowserToolSpec,
     WikipediaToolSpec,
     YouTubeVideoAnalysisToolSpec,
@@ -20,16 +20,16 @@ from tools import (
 
 load_dotenv()
 
-
 audiotranscription_tool = AudioTranscriptionToolSpec().to_tool_list()
 chess_tool = ChessToolSpec().to_tool_list()
 mathematical_tool = MathCalculatorToolSpec().to_tool_list()
+sportstat_tool = SportStatsToolSpec().to_tool_list()
 wikipedia_tool = WikipediaToolSpec().to_tool_list()
 youtube_analysis_tool = YouTubeVideoAnalysisToolSpec().to_tool_list()
 webbrowser_tool = WebBrowserToolSpec().to_tool_list()
 bravesearch_tool = BraveSearchToolSpec(api_key=os.getenv('BRAVE_KEY')).to_tool_list()
 
-research_tools = bravesearch_tool + webbrowser_tool + wikipedia_tool + youtube_analysis_tool
+research_tools = bravesearch_tool + sportstat_tool + webbrowser_tool + wikipedia_tool + youtube_analysis_tool
 programming_tools = chess_tool + mathematical_tool
 general_tools = audiotranscription_tool
 
@@ -45,8 +45,9 @@ def build_code_agent() -> CodeActAgent:
 
     code_llm = OpenRouter(
         api_key=os.getenv('OPENROUTER_KEY'),
-        max_tokens=1080,
-        context_window=5300,
+        max_tokens=2040,
+        context_window=8192,
+        temperature=0,
         model="anthropic/claude-sonnet-4",
     )
 
@@ -68,10 +69,10 @@ def build_research_agent() -> ReActAgent:
 
     research_llm = OpenRouter(
         api_key=os.getenv('OPENROUTER_KEY'),
-        max_tokens=5080,
-        context_window=35096,
-        # model="openai/gpt-4.1",
-        model="google/gemini-2.5-flash",
+        max_tokens=4096,
+        context_window=32768,
+        temperature=0,
+        model="google/gemini-2.5-pro",
     )
 
     agent = ReActAgent(
@@ -95,12 +96,10 @@ def build_agent() -> tuple[AgentWorkflow, Context]:
 
     general_llm = OpenRouter(
         api_key=os.getenv('OPENROUTER_KEY'),
-        max_tokens=3580,
-        context_window=5596,
-        model="openai/gpt-4.1",
-        # model="qwen/qwen3-235b-a22b-thinking-2507",
-        # model="google/gemini-2.5-flash",
-        # model="google/gemini-2.0-flash-001",
+        max_tokens=4096,
+        context_window=16384,
+        temperature=0,
+        model="google/gemini-2.5-pro",
     )
 
     general_agent = ReActAgent(

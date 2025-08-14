@@ -81,16 +81,10 @@ langfuse = setup_langfuse()
 
 agent, ctx = build_agent()
 
-# prompt_dict = agent.get_prompts()
-
-# for k, v in prompt_dict.items():
-#     print(f"Prompt: {k}\n\nValue: {v.template}")
 
 async def test_workflow():
-    skip_questions = [ 3, 12, 14 ]
-    # test_questions = [ 5, 11, 18 ] # CodeAct Tests
+    # test_questions = [ 3, 5, 11, 18 ] # CodeAct Tests
     test_questions = [ 0, 7, 15, 16 ]
-    # test_questions = []
     question_len = len(manifest)
     test_cases = []
     for n in range(question_len):

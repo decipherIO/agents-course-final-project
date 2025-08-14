@@ -94,13 +94,11 @@ async def run_and_submit_all( profile: gr.OAuthProfile | None):
     results_log = []
     answers_payload = []
     print(f"Running agent on {len(questions_data)} questions...")
-    # skip_task = ["cca530fc-4052-43b2-b130-b30968d8aa44", "3f57289b-8c60-48be-bd80-01f8099ca449", "cf106601-ab4f-4af9-b045-5295fe67b37d"]
-    skip_task = ["cca530fc-4052-43b2-b130-b30968d8aa44" ]
     for item in questions_data:
         task_id = item.get("task_id")
         question_text = item.get("question")
         file_name = item.get("file_name")
-        if not task_id or question_text is None or task_id in skip_task:
+        if not task_id or question_text is None:
             print(f"Skipping item with missing task_id or question: {item}")
             continue
         try:

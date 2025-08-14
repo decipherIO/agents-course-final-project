@@ -12,14 +12,13 @@ import requests
 import chess
 
 from pathlib import Path
-from PIL import Image
-from helpers import get_hash
+from helpers import get_hash, get_webdriver
 from bs4 import BeautifulSoup
 from openai import OpenAI
 from typing import Any, Dict, Tuple, List
 from pipelines import get_vector_store, get_string_pipeline, get_html_pipeline
-from selenium import webdriver
 from stockfish import Stockfish
+from youtube_transcript_api import YouTubeTranscriptApi
 from llama_index.core import Document, VectorStoreIndex
 from llama_index.core.tools.tool_spec.base import BaseToolSpec
 from llama_index.llms.openrouter import OpenRouter
@@ -215,7 +214,7 @@ class WikipediaToolSpec(BaseToolSpec):
         return documents
 
 
-    def wikipedia_search(self, query: str) -> str:
+    def wikipedia_search(self, query: str) -> List[str]:
         """
         Search Wikipedia for a page related to the given query.
         This tool returns the title of the most relevant page related to the query
@@ -223,11 +222,14 @@ class WikipediaToolSpec(BaseToolSpec):
         Args:
             query (str): The string to search for
 
+        Returns
+            [str]: A list of strings with each string being a single wikipedia page
+
         """
         pages = wikipedia.search(query)
         if len(pages) == 0:
             return "No search results."
-        return pages[0]
+        return pages[:3]
     
 
     def query_wikipedia_page(self, wiki_page: str, query: str) -> str:
@@ -325,45 +327,65 @@ class AudioTranscriptionToolSpec(BaseToolSpec):
 class YouTubeVideoAnalysisToolSpec(BaseToolSpec):
     """YouTube Video Analysis tool spec"""
 
-    spec_functions = ["ask_youtube_video"]
+    spec_functions = ["get_youtube_transcript"]
+
+    YOUTUBE_URL_PATTERNS = [
+        r"^https?://(?:www\.)?youtube\.com/watch\?v=([\w-]+)",
+        r"^https?://(?:www\.)?youtube\.com/embed/([\w-]+)",
+        r"^https?://youtu\.be/([\w-]+)",  # youtu.be does not use www
+    ]
 
     def __init__(self):
         """Initializes the YouTube Video Analysis tool spec."""
-        
-    def ask_youtube_video(self, question_with_url: str) -> str:
 
+    def _is_youtube_video(self, url: str) -> bool:
         """
-        Answers questions about a YouTube video.
+        Returns whether the passed in `url` matches the various YouTube URL formats.
+        """
+        for pattern in self.YOUTUBE_URL_PATTERNS:
+            if re.search(pattern, url):
+                return True
+        return False
+    
+    def _extract_video_id(self, yt_url: str) -> str | None:
+        for pattern in self.YOUTUBE_URL_PATTERNS:
+            match = re.search(pattern, yt_url)
+            if match:
+                return match.group(1)
+
+        # return None if no match is found
+        return None
+    
+    def get_youtube_transcript(self, url: str) -> List[Document]:
+        """
+        Retrieves the transcript of a YouTube video.
 
         Args:
-            question_with_url (str): The question to answer with a url to the youtube video.
+            url (str): The url of the YouTube video
+
+        Return:
+            Document: A document containing the transcript of the YouTube video
 
         """
+        if not self._is_youtube_video(url):
+            raise ValueError("The url is not a link to a YouTube video")
+        
+        video_id = self._extract_video_id(url)
+        ytt_api = YouTubeTranscriptApi()
+        f_transcript = ytt_api.fetch(video_id)
 
-        prompt = f"""
-            You are an expert video analyst.
-            Make a sufficiently detailed description to then be able to answer the question: {question_with_url}
-            Make a very precise and detailed description of the content
-            appearing in the images, and especially its evolution.
-            For example, you may notice: we see dogs and cats, there are German Shepherds and poodles,
-            Siamese and Persians, then they are joined by a Malinois, then the poodle leaves.
-            Pay close attention to what is simultaneously visible during the video.
-            Then, when you have all the elements, answer the quetion.
-            Return only your answer, with this prefix: FINAL ANSWER:
-        """
+        documents = []
 
-        llm = OpenRouter(
-            api_key= os.getenv('OPENROUTER_KEY'),
-            temperature=0.0,
-            max_tokens=580,
-            context_window=4096,
-            model="google-vertex/us",
-        )
+        for snippet in f_transcript.snippets:
+            doc = Document(
+                text=snippet.text,
+                metadata={ "start": snippet.start, "duration": snippet.duration, "video_id": video_id, "url": url }
+            )
+            documents.append(doc)
+        
+        return documents
 
-        response = llm.complete(question_with_url)
-        return str(response)
-
-
+        
 class WebBrowserToolSpec(BaseToolSpec):
     """WebBrowser tool spec"""
 
@@ -371,13 +393,7 @@ class WebBrowserToolSpec(BaseToolSpec):
 
     def __init__(self):
         """Initializes the Web Browser tool spec."""
-        options = webdriver.FirefoxOptions()
-        options.add_argument("--headless")
-        options.add_argument("--force-device-scale-factor=1")
-        options.add_argument("--window-size=1000,1350")
-        options.add_argument("--disable-pdf-viewer")
-        options.add_argument("--window-position=0,0")
-        self.driver = webdriver.Firefox(options=options)
+        self.driver = get_webdriver()
         self.vector_store = get_vector_store("webpages")
         self.pipeline = get_html_pipeline(self.vector_store)
         embed_model = OpenAIEmbedding(model=OpenAIEmbeddingModelType.TEXT_EMBED_3_SMALL, api_key=os.getenv("OPENAI_API_KEY"))
@@ -451,7 +467,92 @@ class WebBrowserToolSpec(BaseToolSpec):
             response = query_engine.query(query)
 
         return str(response)
-    
+
+
+class SportStatsToolSpec(BaseToolSpec):
+    """Sport Stats tool spec"""
+    spec_functions = ["get_sport_stat"]
+
+    def __init__(self):
+        """Initailises SportStats tool spec"""
+        self.leagues = ["mlb", "nhl", "wnba", "nba", "nfl"]
+        self.driver = get_webdriver()
+        self.vector_store = get_vector_store("sport-stats")
+        self.pipeline = get_html_pipeline(self.vector_store)
+        embed_model = OpenAIEmbedding(model=OpenAIEmbeddingModelType.TEXT_EMBED_3_SMALL, api_key=os.getenv("OPENAI_API_KEY"))
+        self.index = VectorStoreIndex.from_vector_store(
+            vector_store=self.vector_store, embed_model=embed_model
+        )
+
+    def _get_stat_document(self, url: str) -> Document:
+        """
+        Retrieves a given webpage from a url
+
+        Args:
+            url (str): The url string of the webpage to retrieve
+
+        Returns:
+            Document: A document containing the contents of the webpage
+
+        """
+
+        self.driver.get(url)
+        self.driver.implicitly_wait(5)
+        page_html = self.driver.page_source
+        page_title = self.driver.title
+        page_url = self.driver.current_url
+        page_hash = f"{get_hash(url)}"
+        return Document(
+            text=page_html,
+            metadata={ "page_hash": page_hash, "url": page_url, "title": page_title }
+        )
+
+    def get_sport_stat(self, league: str, query: str) -> str:
+        """
+        Answers questions related to player and team statistics of sports leagues
+
+        Args:
+            league (str): The sport league related to the query, must be either mlb, nhl, nfl, wnba or nba
+            query (str): The question about the player, team and/or season
+
+        Returns:
+            str: The answer to the query
+        """
+
+        if league not in self.leagues:
+            raise ValueError(f"Error: The league must be either mlb, nhl, wnba or nba. Gave {league}")
+
+        url_query = query.replace(" ", "-")
+        url = f"https://www.statmuse.com/{league}/ask/{url_query}"
+        page_hash = f"{get_hash(url)}"
+        llm = OpenRouter(
+            api_key=os.getenv('OPENROUTER_KEY'),
+            max_tokens=1024,
+            context_window=16384,
+            temperature=0,
+            model="openai/gpt-4.1"
+        )
+        filters = MetadataFilters(
+            filters=[
+                MetadataFilter(key="page_hash", operator=FilterOperator.EQ, value=page_hash)
+            ]
+        )
+        query_engine = self.index.as_query_engine(
+            llm=llm,
+            similarity_top_k=5,
+            response_mode="compact",
+            filters=filters,
+        )
+        response = query_engine.query(query)
+        if len(response.source_nodes) == 0:
+            stat_doc = self._get_stat_document(url)
+            documents = [stat_doc]
+            self.pipeline.run(documents=documents)
+            response = query_engine.query(query)
+
+        return str(response)
+
+
 
 class ChessToolSpec(BaseToolSpec):
     """Chess tool spec"""

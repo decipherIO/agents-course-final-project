@@ -4,7 +4,9 @@ general_agent: |
 
     For questions related to Sets consider handing off to coder.
 
-    For questions regarding locations and research papers consider handing off to researcher
+    For questions regarding locations and research papers consider handing off to researcher.
+
+    For YouTube related questions hand off to the researcher.
     
 
 research_agent: |
@@ -19,6 +21,11 @@ research_agent: |
     If it does throw/raise an error, search for the wikipedia page using a web search tool and use the webpage query tool to query the wikipedia page instead of the query wikipedia page tool.
     For example if querying the 'Formula 1 2022 World Championship' wikipedia page returns a error then search the web for the 'Formula 1 2022 World Championship' wikipedia page.
     If you find the wikipedia page in the web search results use the webpage query tool to query the wikipedia page. Use any other means to solve the task if this strategy doesn't work.
+
+    You have been given access to a get youtube transcript tool. This is the only tool available for YouTube videos. Use it for YouTube related questions. Ensure your answer follows the answer formatting
+
+    You have been given to a get sport statistic tool that allows you to ask questions about statistics of player and or teams of a sport league.
+    For example you may be asked "How many touch downs did tom brady have in his 2016 season?". Use the get sport statistic tool to answer this question.
 
 
 code_agent:
@@ -141,8 +148,11 @@ answer_format: |
     - Question: 'Name three primary colors.'
     - Response Conclusion: red, green, blue
 
-    - Question: 'What is the boolean output of the attached python code?'
-    - Response Conclusion: True
+    - Question: 'What is the final numeric output from the attached Python code?'
+    - Response Conclusion: 5
+
+    - Question: 'Examine the video at https://www.youtube.com/watch?v=rvlaT8ffgs1.\n\nWhat does James say in response to the statement \"I won the tournament\"'
+    - Response: Nice
 
     - Question: 'List these fruits alphabetically, without quantities: 5 heads bok choy, 3 ripe bananas, 2 fresh apples, 1 bunch green grapes, freshly squeezed orange juice, pure coconut extract.'
     - Response Conclusion: bok choy, fresh apples, freshly squeezed orange juice, green grapes, pure coconut extract, ripe bananas

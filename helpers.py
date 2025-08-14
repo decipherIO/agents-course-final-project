@@ -3,6 +3,7 @@ import requests
 import hashlib
 from pathlib import Path
 from langfuse import get_client, Langfuse
+from selenium import webdriver
 from openinference.instrumentation.llama_index import LlamaIndexInstrumentor
 from llama_index.core.workflow.handler import WorkflowHandler
 from llama_index.core.agent.workflow import AgentStream, AgentInput, AgentOutput, ToolCallResult, ToolCall
@@ -89,3 +90,13 @@ async def print_agent_events(handler: WorkflowHandler) -> None:
 
 def get_hash(text: str) -> str:
     return hashlib.md5(text.encode()).hexdigest()
+
+def get_webdriver():
+    options = webdriver.FirefoxOptions()
+    options.add_argument("--headless")
+    options.add_argument("--force-device-scale-factor=1")
+    options.add_argument("--window-size=1000,1350")
+    options.add_argument("--disable-pdf-viewer")
+    options.add_argument("--window-position=0,0")
+    driver = webdriver.Firefox(options=options)
+    return driver
